@@ -20,6 +20,24 @@ jobs:
     steps:
       - uses: cyber-dojo-start-points/pinned-checkout@main
 
+      # run_tests.sh uses the red_amber_green_test.sh it finds on the PATH, and
+      # that script uses the companions it finds beside it, so fetching all
+      # three here puts every start point's downloads behind one set of
+      # retries. They go under RUNNER_TEMP because a file in the checkout would
+      # make the start point's repo dirty.
+      - name: Put the shared test scripts on the PATH
+        run: |
+          dir="${RUNNER_TEMP}/shared-scripts"
+          mkdir "${dir}"
+          for name in red_amber_green_test.sh fixtures_test.sh shunit2; do
+            curl --fail --no-progress-meter \
+              --retry 5 --retry-connrefused \
+              --output "${dir}/${name}" \
+              "https://raw.githubusercontent.com/cyber-dojo-start-points/shared-scripts/main/${name}"
+            chmod +x "${dir}/${name}"
+          done
+          echo "${dir}" >> "${GITHUB_PATH}"
+
       - name: Build Language-Start-Point image, test it
         run: ./run_tests.sh
 
