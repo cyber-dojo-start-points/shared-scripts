@@ -247,11 +247,30 @@ cyber_dojo()
   else
     local -r url="https://raw.githubusercontent.com/cyber-dojo/commander/master/${name}"
     stderr "Did not find executable ${name} on the PATH"
-    stderr "Curling it from ${url}"
-    curl --fail --output "${TMP_DIR}/${name}" --silent "${url}"
-    chmod 700 "${TMP_DIR}/${name}"
+    curl_executable "${name}" "${url}"
     echo "${TMP_DIR}/${name}"
   fi
+}
+
+# - - - - - - - - - - - - - - - - - - - - - - -
+# Downloads url to an executable file called name in TMP_DIR. Retries ride
+# out a brief GitHub outage. --no-progress-meter, unlike --silent, still logs
+# each retry and the final error. Exits, rather than relying on -e, because
+# callers run inside $(...) where bash turns -e off.
+curl_executable()
+{
+  local -r name="${1}"
+  local -r url="${2}"
+  stderr "Curling ${name} from ${url}"
+  if ! curl --fail --no-progress-meter \
+    --retry 5 --retry-connrefused \
+    --output "${TMP_DIR}/${name}" \
+    "${url}"
+  then
+    stderr "Could not curl ${name} from ${url}"
+    exit 42
+  fi
+  chmod 700 "${TMP_DIR}/${name}"
 }
 
 # - - - - - - - - - - - - - - - - - - - - - - -
@@ -569,9 +588,7 @@ curl_shared()
   local -r repo=shared-scripts
   local -r branch=main
   local -r url="https://${github}/${org}/${repo}/${branch}/${name}"
-  stderr "Curling ${name} from ${url}"
-  curl --fail --output "${TMP_DIR}/${name}" --silent "${url}"
-  chmod 700 "${TMP_DIR}/${name}"
+  curl_executable "${name}" "${url}"
 }
 
 # - - - - - - - - - - - - - - - - - - - - - - -
@@ -598,7 +615,10 @@ run_fixture_tests()
   export CYBER_DOJO_START_POINT_REPO_DIR="${GIT_REPO_DIR}"
   export CYBER_DOJO_TRAFFIC_LIGHT_NETWORK="$(docker_network_name)"
   export CYBER_DOJO_IMAGE_HIKER="$(image_hiker)"
-  export CYBER_DOJO_SHARED_DIR="$(shared_dir)"
+  # Assigned before it is exported, because export would hide a failed
+  # download's exit status.
+  CYBER_DOJO_SHARED_DIR="$(shared_dir)"
+  export CYBER_DOJO_SHARED_DIR
   bash "${CYBER_DOJO_SHARED_DIR}/fixtures_test.sh"
 }
 
